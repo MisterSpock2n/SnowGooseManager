@@ -47,9 +47,9 @@ export default function ScheduleForm({
   const [priority, setPriority] = useState<Priority | null>((schedule?.priority as Priority) ?? 4)
   const [everyCount, setEveryCount] = useState(String(schedule?.every_count ?? 3))
   const [everyUnit, setEveryUnit] = useState<EveryUnit>(schedule?.every_unit ?? 'month')
-  const [repeatFrom, setRepeatFrom] = useState<RepeatFrom>(schedule?.repeat_from ?? 'schedule')
+  const [repeatFrom, setRepeatFrom] = useState<RepeatFrom>(schedule?.repeat_from ?? 'completion')
   const [nextDue, setNextDue] = useState(schedule ? schedule.next_due ?? '' : todayEastern())
-  const [leadDays, setLeadDays] = useState(String(schedule?.lead_days ?? 7))
+  const [leadDays, setLeadDays] = useState(String(schedule?.lead_days ?? 14))
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -226,12 +226,12 @@ export default function ScheduleForm({
       <fieldset style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 14, margin: 0, display: 'grid', gap: 8 }}>
         <legend style={{ ...labelStyle, padding: '0 6px' }}>Next date is counted from</legend>
         <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14 }}>
-          <input type="radio" name="repeatFrom" checked={repeatFrom === 'schedule'} onChange={() => setRepeatFrom('schedule')} style={{ marginTop: 3 }} />
-          <span><strong>The due date</strong>: stays on a fixed calendar, e.g. the 1st of every quarter.</span>
-        </label>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14 }}>
           <input type="radio" name="repeatFrom" checked={repeatFrom === 'completion'} onChange={() => setRepeatFrom('completion')} style={{ marginTop: 3 }} />
           <span><strong>When the work is finished</strong>: the next round starts counting once every MAF from this round is closed.</span>
+        </label>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14 }}>
+          <input type="radio" name="repeatFrom" checked={repeatFrom === 'schedule'} onChange={() => setRepeatFrom('schedule')} style={{ marginTop: 3 }} />
+          <span><strong>The due date</strong>: stays on a fixed calendar, e.g. the 1st of every quarter.</span>
         </label>
       </fieldset>
 

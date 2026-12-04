@@ -12,9 +12,9 @@ create table if not exists public.maintenance_schedules (
   every_unit text not null check (every_unit in ('day','week','month','year')),
   -- 'schedule': fixed calendar (next date = last due date + interval)
   -- 'completion': next date = when the last one was closed + interval
-  repeat_from text not null default 'schedule' check (repeat_from in ('schedule','completion')),
+  repeat_from text not null default 'completion' check (repeat_from in ('schedule','completion')),
   next_due date,
-  lead_days int not null default 7 check (lead_days between 0 and 90),
+  lead_days int not null default 14 check (lead_days between 0 and 90),
   active boolean not null default true,
   created_by uuid references auth.users(id),
   created_by_name text,
