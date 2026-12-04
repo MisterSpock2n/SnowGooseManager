@@ -1,10 +1,11 @@
 import Link from 'next/link'
 
-type Tab = 'open' | 'new' | 'archive' | 'invoices'
+type Tab = 'open' | 'new' | 'preventive' | 'archive' | 'invoices'
 
 const tabs: { key: Tab; label: string; href: string | null }[] = [
   { key: 'open', label: 'Open MAFs', href: '/maintenance' },
   { key: 'new', label: 'New MAF', href: '/maintenance/new' },
+  { key: 'preventive', label: 'Preventive', href: '/maintenance/preventive' },
   { key: 'archive', label: 'Archive', href: '/maintenance/archive' },
   { key: 'invoices', label: 'Invoices for Jon', href: '/maintenance/invoices' },
 ]

@@ -12,11 +12,14 @@ import { currency, formatDate } from '@/lib/invoices'
 import {
   STATUS_LABELS,
   daysOpen,
+  formatDay,
+  frequencyLabel,
   formatDateTime,
   isOverdue,
   one,
   priorityInfo,
   type Assignee,
+  type EveryUnit,
   type MafStatus,
   type Priority,
 } from '@/lib/maintenance'
@@ -38,6 +41,9 @@ type MafDetail = {
   verified_by_name: string | null
   assigned_to: string
   cost: number | null
+  due_date: string | null
+  schedule_id: string | null
+  maintenance_schedules: { id: string; title: string; every_count: number; every_unit: EveryUnit } | { id: string; title: string; every_count: number; every_unit: EveryUnit }[] | null
   maintenance_locations: { name: string } | { name: string }[] | null
   maintenance_assignees:
     | { name: string; kind: string; role_label: string | null; phone: string | null }
@@ -93,7 +99,8 @@ export default async function MafDetailPage({ params }: { params: Promise<{ id: 
       .select(
         `id, maf_number, description, priority, status, room_out_of_service, discovered_at,
          initiated_by_name, location_detail, completion_notes, completed_at, verified_at, cost,
-         completed_by_name, verified_by_name, assigned_to,
+         completed_by_name, verified_by_name, assigned_to, due_date, schedule_id,
+         maintenance_schedules(id, title, every_count, every_unit),
          maintenance_locations(name),
          maintenance_assignees(name, kind, role_label, phone)`
       )
@@ -148,8 +155,9 @@ export default async function MafDetailPage({ params }: { params: Promise<{ id: 
   const p = priorityInfo(maf.priority)
   const assignee = one(maf.maintenance_assignees)
   const location = one(maf.maintenance_locations)?.name ?? '—'
-  const overdue = maf.status !== 'completed' && maf.status !== 'cancelled' && isOverdue(maf.priority, maf.discovered_at)
+  const overdue = maf.status !== 'completed' && maf.status !== 'cancelled' && isOverdue(maf.priority, maf.discovered_at, new Date(), maf.due_date)
   const age = daysOpen(maf.discovered_at)
+  const schedule = one(maf.maintenance_schedules)
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>
@@ -184,6 +192,17 @@ export default async function MafDetailPage({ params }: { params: Promise<{ id: 
           ) : null}
         </Row>
         <Row label="Initiated by">{maf.initiated_by_name}</Row>
+        {maf.schedule_id ? (
+          <Row label="Preventive">
+            {schedule ? (
+              <Link href={`/maintenance/preventive/${schedule.id}`}>{schedule.title}</Link>
+            ) : (
+              'Schedule deleted'
+            )}
+            {schedule ? <span style={{ color: 'var(--muted)' }}> · {frequencyLabel(schedule.every_count, schedule.every_unit)}</span> : null}
+            {maf.due_date ? <div style={{ fontSize: 14, marginTop: 4 }}>Due <strong>{formatDay(maf.due_date)}</strong></div> : null}
+          </Row>
+        ) : null}
         <Row label="Discovered">{formatDateTime(maf.discovered_at)}</Row>
         <Row label="Discrepancy">
           <div style={{ whiteSpace: 'pre-wrap' }}>{maf.description}</div>

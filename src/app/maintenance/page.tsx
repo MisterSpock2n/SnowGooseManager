@@ -8,6 +8,7 @@ import {
   PRIORITIES,
   STATUS_LABELS,
   daysOpen,
+  formatDay,
   isOverdue,
   one,
   priorityInfo,
@@ -35,6 +36,8 @@ type OpenMaf = {
   discovered_at: string
   initiated_by_name: string
   location_detail: string | null
+  due_date: string | null
+  schedule_id: string | null
   maintenance_locations: { name: string } | { name: string }[] | null
   maintenance_assignees: { name: string; kind: string } | { name: string; kind: string }[] | null
 }
@@ -59,7 +62,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
     .from('maintenance_actions')
     .select(
       `id, maf_number, description, priority, status, room_out_of_service, discovered_at,
-       initiated_by_name, location_detail,
+       initiated_by_name, location_detail, due_date, schedule_id,
        maintenance_locations(name),
        maintenance_assignees(name, kind)`
     )
@@ -77,7 +80,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
   const now = new Date()
 
   const counts = PRIORITIES.map((p) => ({ ...p, count: mafs.filter((m) => m.priority === p.value).length }))
-  const overdueCount = mafs.filter((m) => isOverdue(m.priority, m.discovered_at, now)).length
+  const overdueCount = mafs.filter((m) => isOverdue(m.priority, m.discovered_at, now, m.due_date)).length
   const oosCount = mafs.filter((m) => m.room_out_of_service).length
   const hasFilters = Boolean(params.assigned || params.priority || params.location || params.status || params.oos)
 
@@ -166,7 +169,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
           const p = priorityInfo(maf.priority)
           const loc = one(maf.maintenance_locations)?.name ?? '—'
           const assignee = one(maf.maintenance_assignees)
-          const overdue = isOverdue(maf.priority, maf.discovered_at, now)
+          const overdue = isOverdue(maf.priority, maf.discovered_at, now, maf.due_date)
           const age = daysOpen(maf.discovered_at, now)
           return (
             <Link
@@ -196,6 +199,11 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
                   {maf.room_out_of_service ? (
                     <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--bad)', background: 'var(--bad-bg)', padding: '2px 8px', borderRadius: 999 }}>
                       Room out of service
+                    </span>
+                  ) : null}
+                  {maf.schedule_id ? (
+                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--info)', background: 'var(--info-bg)', padding: '2px 8px', borderRadius: 999 }}>
+                      Preventive{maf.due_date ? ` · due ${formatDay(maf.due_date)}` : ''}
                     </span>
                   ) : null}
                   {overdue ? (
