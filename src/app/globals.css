@@ -302,7 +302,9 @@ thead tr { border-bottom: 2px solid var(--c); }
   gap: 8px;
   padding-left: 8px;
   align-items: flex-start;
+  pointer-events: none;
 }
+.topbar .theme-toggle { pointer-events: auto; }
 .topbar .bar { height: 28px; }
 .topbar .bar.a { flex: 1; background: var(--frame); }
 .topbar .bar.b { width: 90px; background: var(--frame-2); }
