@@ -47,6 +47,7 @@ type MafRow = {
   status: string
   room_out_of_service: boolean | null
   discovered_at: string
+  due_date: string | null
   maintenance_locations: { name: string } | { name: string }[] | null
 }
 
@@ -95,6 +96,11 @@ async function TonightRevenue({ date }: { date: string }) {
   )
 }
 
+function addDays(ymd: string, days: number) {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
+}
+
 export default async function DashboardPage() {
   const supabase = await createClient()
   const { data: claims, error: claimsError } = await supabase.auth.getClaims()
@@ -103,7 +109,7 @@ export default async function DashboardPage() {
   const today = todayInNY()
   const monthStart = `${today.slice(0, 8)}01`
 
-  const [entriesRes, mafsRes, itemsRes, invoicesRes] = await Promise.all([
+  const [entriesRes, mafsRes, itemsRes, invoicesRes, schedulesRes] = await Promise.all([
     supabase
       .from('time_entries')
       .select('entry_type, hours_worked, room_revenue, calculated_pay, user_id, users ( full_name )')
@@ -111,12 +117,13 @@ export default async function DashboardPage() {
       .lte('entry_date', today),
     supabase
       .from('maintenance_actions')
-      .select('id, maf_number, description, priority, status, room_out_of_service, discovered_at, maintenance_locations(name)')
+      .select('id, maf_number, description, priority, status, room_out_of_service, discovered_at, due_date, maintenance_locations(name)')
       .in('status', OPEN_STATUSES)
       .order('priority', { ascending: true })
       .order('discovered_at', { ascending: true }),
     supabase.from('inventory_items').select('quantity_on_hand, reorder_level, last_counted_at, active'),
     supabase.from('owner_invoices').select('amount, due_date, status').in('status', ['new', 'seen', 'disputed']),
+    supabase.from('maintenance_schedules').select('next_due').eq('active', true).not('next_due', 'is', null).lte('next_due', addDays(today, 14)),
   ])
 
   // Pay period (this month so far)
@@ -140,9 +147,10 @@ export default async function DashboardPage() {
   // Maintenance
   const mafs = (mafsRes.data as MafRow[] | null) ?? []
   const toVerify = mafs.filter((m) => m.status === 'awaiting_verification').length
-  const overdue = mafs.filter((m) => isOverdue(m.priority, m.discovered_at)).length
+  const overdue = mafs.filter((m) => isOverdue(m.priority, m.discovered_at, new Date(), m.due_date)).length
   const outOfService = mafs.filter((m) => m.room_out_of_service).length
   const topMafs = mafs.slice(0, 4)
+  const preventiveSoon = (schedulesRes.data as { next_due: string }[] | null)?.length ?? 0
 
   // Inventory
   const items = ((itemsRes.data as (Pick<InventoryItem, 'quantity_on_hand' | 'reorder_level' | 'last_counted_at'> & { active: boolean })[] | null) ?? []).filter((i) => i.active)
@@ -271,6 +279,10 @@ export default async function DashboardPage() {
               })}
             </ul>
           )}
+          <div className="row" style={{ marginTop: 8 }}>
+            <Link href="/maintenance/preventive">Preventive due in the next 14 days</Link>
+            <span className="v">{preventiveSoon}</span>
+          </div>
           <div className="btns">
             <Link href="/maintenance/new" className="lbtn">New MAF</Link>
             <Link href="/maintenance" className="lbtn ghost">All open</Link>
