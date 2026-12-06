@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.notify-low-stock]
 verify_jwt = false
+
+[functions.notify-maf-digest]
+verify_jwt = false
