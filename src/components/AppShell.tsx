@@ -11,6 +11,7 @@ const NAV = [
   { href: '/payroll', label: 'Payroll', section: 'payroll', color: 'var(--pay)' },
   { href: '/maintenance', label: 'Maint.', section: 'maintenance', color: 'var(--maint)' },
   { href: '/inventory', label: 'Inventory', section: 'inventory', color: 'var(--inv)' },
+  { href: '/checklists', label: 'Checklists', section: 'checklists', color: 'var(--chk)' },
 ]
 
 // Pages that show without the app frame (signed-out screens)
