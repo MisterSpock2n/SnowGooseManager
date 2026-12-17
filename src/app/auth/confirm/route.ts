@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { EmailOtpType } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
+import { RESET_PASS_COOKIE, RESET_PASS_MAX_AGE, RESET_PASS_PATH } from '@/lib/auth/reset-pass'
 
 // Where the password-reset email link lands. Signs the person in for this one reset, then sends them on.
 // Handles both link styles: ?code= (Supabase's default email) and ?token_hash=&type= (custom email template).
@@ -25,5 +26,16 @@ export async function GET(request: NextRequest) {
   if (!ok) {
     return NextResponse.redirect(new URL('/forgot-password?expired=1', url.origin))
   }
-  return NextResponse.redirect(new URL(next, url.origin))
+  const response = NextResponse.redirect(new URL(next, url.origin))
+  if (next === RESET_PASS_PATH) {
+    // Lets the reset page know this visit came from a real reset or invite link
+    response.cookies.set(RESET_PASS_COOKIE, '1', {
+      httpOnly: true,
+      secure: url.protocol === 'https:',
+      sameSite: 'lax',
+      path: RESET_PASS_PATH,
+      maxAge: RESET_PASS_MAX_AGE,
+    })
+  }
+  return response
 }
