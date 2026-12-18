@@ -94,11 +94,20 @@ function plural(n: number, word: string) {
 }
 
 function ArrivalRow({ a }: { a: UpcomingArrival }) {
-  const bits = [plural(a.nights, 'night'), a.rooms > 1 ? plural(a.rooms, 'room') : null, a.guests ? plural(a.guests, 'guest') : null, a.arrivalTime ? `ETA ${a.arrivalTime}` : null]
+  const rooms = a.roomNames.length ? a.roomNames.join(', ') : a.rooms > 1 ? plural(a.rooms, 'room') : null
+  const bits = [rooms, plural(a.nights, 'night'), a.guests ? plural(a.guests, 'guest') : null, a.arrivalTime ? `ETA ${a.arrivalTime}` : null]
+  const conf = a.confirmationId ? `#${a.confirmationId}` : 'Reservation'
   return (
     <div className="row">
       <span>
-        <span className="code">{a.confirmationId ? `#${a.confirmationId}` : 'Reservation'}</span>
+        {a.guestName ? (
+          <>
+            <strong>{a.guestName}</strong>
+            {a.repeatGuest ? <span className="meta" title="Has stayed before"> · returning</span> : null}
+            <span className="meta"> · </span>
+          </>
+        ) : null}
+        <span className="code">{conf}</span>
         <span className="meta"> · {bits.filter(Boolean).join(', ')}</span>
       </span>
       <span className="v">{a.subTotal === null ? '—' : money0(a.subTotal)}</span>
