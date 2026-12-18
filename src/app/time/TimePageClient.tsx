@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase-browser'
+import TimeClock, { type OpenShift } from './TimeClock'
 
 export type Property = {
   id: string
@@ -40,11 +41,19 @@ export default function TimePage({
   initialUsers,
   initialEntries,
   loadError,
+  initialShifts,
+  clockError,
+  myUserId,
+  myEmail,
 }: {
   initialProperties: Property[]
   initialUsers: UserRow[]
   initialEntries: TimeEntry[]
   loadError: string
+  initialShifts: OpenShift[]
+  clockError: string
+  myUserId: string
+  myEmail: string
 }) {
   const [properties] = useState<Property[]>(initialProperties)
   const [users] = useState<UserRow[]>(initialUsers)
@@ -53,7 +62,7 @@ export default function TimePage({
   const [message, setMessage] = useState(loadError)
 
   const [propertyId, setPropertyId] = useState(initialProperties[0]?.id ?? '')
-  const [userId, setUserId] = useState(initialUsers[0]?.id ?? '')
+  const [userId, setUserId] = useState(initialUsers.some((u) => u.id === myUserId) ? myUserId : initialUsers[0]?.id ?? '')
   const [entryDate, setEntryDate] = useState(localToday)
   const [entryType, setEntryType] = useState<'hourly' | 'overnight'>('hourly')
   const [workType, setWorkType] = useState<'cleaning' | 'maintenance' | 'it' | 'general'>('cleaning')
@@ -245,6 +254,21 @@ if (entryType === 'hourly') {
       <p style={{ marginBottom: '24px', color: 'var(--muted)' }}>
         Log hourly work and overnight pay entries for Snow Goose payroll.
       </p>
+
+      {clockError ? (
+        <p style={{ color: 'var(--bad)', marginBottom: 24 }}>{clockError}</p>
+      ) : (
+        <TimeClock
+          properties={properties}
+          users={users}
+          initialShifts={initialShifts}
+          myUserId={myUserId}
+          myEmail={myEmail}
+          onEntryCreated={loadEntries}
+        />
+      )}
+
+      <h2 style={{ fontSize: '1.25rem', marginBottom: 12 }}>Add an entry by hand</h2>
 
       <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '16px', marginBottom: '32px' }}>
         <div style={{ display: 'grid', gap: '8px' }}>
