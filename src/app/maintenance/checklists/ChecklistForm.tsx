@@ -96,7 +96,7 @@ export default function ChecklistForm({ checklist, categories, copyFrom }: { che
       }
       id = data.id as string
     }
-    router.push(`/checklists/${id}?saved=1`)
+    router.push(`/maintenance/checklists/${id}?saved=1`)
     router.refresh()
   }
 

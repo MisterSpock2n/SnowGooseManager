@@ -9,10 +9,12 @@ const NAV = [
   { href: '/dashboard', label: 'Dashboard', section: 'dashboard', color: 'var(--dash)' },
   { href: '/time', label: 'Time', section: 'time', color: 'var(--time)' },
   { href: '/payroll', label: 'Payroll', section: 'payroll', color: 'var(--pay)' },
-  { href: '/maintenance', label: 'Maint.', section: 'maintenance', color: 'var(--maint)' },
+  { href: '/maintenance', label: 'Maintenance', short: 'Maint.', section: 'maintenance', color: 'var(--maint)' },
   { href: '/inventory', label: 'Inventory', section: 'inventory', color: 'var(--inv)' },
-  { href: '/checklists', label: 'Checklists', section: 'checklists', color: 'var(--chk)' },
 ]
+
+// Sub-areas that keep their own accent color while the menu highlights the parent section.
+const SUB_SECTIONS = [{ prefix: '/maintenance/checklists', section: 'checklists' }]
 
 // Pages that show without the app frame (signed-out screens)
 const BARE = ['/login', '/forgot-password', '/reset-password', '/auth']
@@ -25,7 +27,8 @@ export default function AppShell({ version, children }: { version: string; child
   }
 
   const current = NAV.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`))
-  const section = current?.section ?? 'dashboard'
+  const sub = SUB_SECTIONS.find((s) => pathname === s.prefix || pathname.startsWith(`${s.prefix}/`))
+  const section = sub?.section ?? current?.section ?? 'dashboard'
 
   return (
     <div className="app" data-section={section}>
@@ -46,9 +49,17 @@ export default function AppShell({ version, children }: { version: string; child
             className="navbtn"
             style={{ '--nc': n.color } as React.CSSProperties}
             aria-current={current?.href === n.href ? 'page' : undefined}
+            aria-label={n.label}
           >
             <span className="num">{String(i + 1).padStart(2, '0')}</span>
-            {n.label}
+            {'short' in n && n.short ? (
+              <>
+                <span className="nav-full">{n.label}</span>
+                <span className="nav-short">{n.short}</span>
+              </>
+            ) : (
+              n.label
+            )}
           </Link>
         ))}
         <div className="spacer">v{version}</div>

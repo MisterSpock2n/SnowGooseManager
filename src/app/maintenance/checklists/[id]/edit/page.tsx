@@ -22,7 +22,7 @@ export default async function EditChecklistPage({ params }: { params: Promise<{ 
 
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-      <Link href={`/checklists/${id}`} style={{ fontSize: 14 }}>← Back to the checklist</Link>
+      <Link href={`/maintenance/checklists/${id}`} style={{ fontSize: 14 }}>← Back to the checklist</Link>
       <h1 style={{ fontSize: '2rem', margin: '8px 0 20px' }}>Edit checklist</h1>
       {role?.can_close_maf ? (
         <ChecklistForm checklist={checklist} categories={categories} />

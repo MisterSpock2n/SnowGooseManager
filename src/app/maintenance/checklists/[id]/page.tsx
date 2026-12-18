@@ -24,7 +24,7 @@ export default async function ChecklistPage({ params, searchParams }: { params: 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>
       <div className="no-print">
-        <Link href="/checklists" style={{ fontSize: 14 }}>← Back to checklists</Link>
+        <Link href="/maintenance/checklists" style={{ fontSize: 14 }}>← Back to checklists</Link>
         <h1 style={{ fontSize: '2rem', margin: '8px 0' }}>{c.title}</h1>
         <p style={{ marginTop: 0, marginBottom: 16, color: 'var(--muted)', fontSize: 14 }}>
           {c.category ? `${c.category} · ` : ''}
