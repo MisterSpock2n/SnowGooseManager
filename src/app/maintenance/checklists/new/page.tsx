@@ -23,7 +23,7 @@ export default async function NewChecklistPage({ searchParams }: { searchParams:
 
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-      <Link href="/checklists" style={{ fontSize: 14 }}>← Back to checklists</Link>
+      <Link href="/maintenance/checklists" style={{ fontSize: 14 }}>← Back to checklists</Link>
       <h1 style={{ fontSize: '2rem', margin: '8px 0' }}>{copyFrom ? 'Copy checklist' : 'New checklist'}</h1>
       <p style={{ marginTop: 0, marginBottom: 20, color: 'var(--muted)' }}>
         {copyFrom ? `Starting from “${copyFrom.title}”. Change anything, then save as a new checklist.` : 'Add the items to check off. Press Enter in an item to add the next one.'}

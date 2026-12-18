@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import MaintenanceNav from '@/components/maintenance/MaintenanceNav'
 import { cleanLines, formatUpdated, itemCount, type Checklist } from '@/lib/checklists'
 
 export default async function ChecklistsPage({ searchParams }: { searchParams: Promise<{ deleted?: string; q?: string }> }) {
@@ -35,6 +36,8 @@ export default async function ChecklistsPage({ searchParams }: { searchParams: P
         Printable checklists for the inn. Each one prints on letter paper with the Snow Goose logo at the top.
       </p>
 
+      <MaintenanceNav active="checklists" />
+
       {params.deleted ? (
         <div style={{ background: 'var(--ok-bg)', border: '1px solid var(--ok-line)', color: 'var(--ok)', padding: '12px 16px', borderRadius: 10, marginBottom: 16 }}>
           The checklist was deleted.
@@ -47,12 +50,12 @@ export default async function ChecklistsPage({ searchParams }: { searchParams: P
       ) : null}
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 20, alignItems: 'center' }}>
-        <form action="/checklists" style={{ display: 'flex', gap: 8, flex: '1 1 260px', maxWidth: 420 }}>
+        <form action="/maintenance/checklists" style={{ display: 'flex', gap: 8, flex: '1 1 260px', maxWidth: 420 }}>
           <input name="q" defaultValue={params.q ?? ''} placeholder="Search checklists" aria-label="Search checklists" style={{ flex: 1 }} />
           <button type="submit" style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)', fontWeight: 600 }}>Search</button>
         </form>
         {canEdit ? (
-          <Link href="/checklists/new" style={{ marginLeft: 'auto', padding: '10px 16px', borderRadius: 8, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 600, textDecoration: 'none' }}>
+          <Link href="/maintenance/checklists/new" style={{ marginLeft: 'auto', padding: '10px 16px', borderRadius: 8, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 600, textDecoration: 'none' }}>
             + New checklist
           </Link>
         ) : null}
@@ -61,7 +64,7 @@ export default async function ChecklistsPage({ searchParams }: { searchParams: P
       {lists.length === 0 ? (
         <div style={{ background: 'var(--panel)', borderRadius: 12, padding: 24, color: 'var(--muted)' }}>
           {q ? (
-            <>No checklists match “{params.q}”. <Link href="/checklists">Show all</Link></>
+            <>No checklists match “{params.q}”. <Link href="/maintenance/checklists">Show all</Link></>
           ) : canEdit ? (
             'No checklists yet. Press “+ New checklist” to make the first one.'
           ) : (
@@ -75,7 +78,7 @@ export default async function ChecklistsPage({ searchParams }: { searchParams: P
             <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
               {groups.get(g)!.map((c) => (
                 <div key={c.id} style={{ background: 'var(--panel)', borderRadius: 12, padding: 16, display: 'grid', gap: 6, alignContent: 'start' }}>
-                  <Link href={`/checklists/${c.id}`} style={{ fontWeight: 700, fontSize: 17, color: 'var(--text)', textDecoration: 'none' }}>
+                  <Link href={`/maintenance/checklists/${c.id}`} style={{ fontWeight: 700, fontSize: 17, color: 'var(--text)', textDecoration: 'none' }}>
                     {c.title}
                   </Link>
                   <div style={{ fontSize: 13, color: 'var(--muted)' }}>
@@ -83,9 +86,9 @@ export default async function ChecklistsPage({ searchParams }: { searchParams: P
                     {c.updated_by_name ? ` by ${c.updated_by_name}` : ''}
                   </div>
                   <div style={{ display: 'flex', gap: 12, fontSize: 14, marginTop: 4 }}>
-                    <Link href={`/checklists/${c.id}`}>Open</Link>
-                    <Link href={`/checklists/${c.id}?print=1`}>Print</Link>
-                    {canEdit ? <Link href={`/checklists/${c.id}/edit`}>Edit</Link> : null}
+                    <Link href={`/maintenance/checklists/${c.id}`}>Open</Link>
+                    <Link href={`/maintenance/checklists/${c.id}?print=1`}>Print</Link>
+                    {canEdit ? <Link href={`/maintenance/checklists/${c.id}/edit`}>Edit</Link> : null}
                   </div>
                 </div>
               ))}

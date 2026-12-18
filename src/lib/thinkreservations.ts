@@ -15,6 +15,8 @@ type LineItem = {
 
 type Booking = {
   id?: string
+  roomId?: string | null
+  numberOfGuests?: number | null
   startDate?: string | null
   endDate?: string | null
   status?: string | null
@@ -26,6 +28,9 @@ type Reservation = {
   id?: string
   confirmationId?: string | null
   status?: string | null
+  arrivalTime?: string | null
+  channel?: string | null
+  subTotal?: number | null
   canceledAt?: string | null
   bookings?: Booking[] | null
   lineItems?: LineItem[] | null
@@ -93,23 +98,29 @@ export function sumRevenueForDate(reservations: Reservation[], date: string) {
   return { revenue: Math.max(0, Math.round(revenue * 100) / 100), reservations: reservationCount, lineItems: itemCount }
 }
 
-export async function getRoomRevenueForDate(date: string): Promise<RoomRevenueResult> {
+function credentials() {
   const apiKey = process.env.THINKRESERVATIONS_API_KEY
   const hotelId = process.env.THINKRESERVATIONS_HOTEL_ID
-  if (!apiKey || !hotelId) {
+  return apiKey && hotelId ? { apiKey, hotelId } : null
+}
+
+// All reservations with a stay touching [start, end]. Uses only the key's read:reservation scope.
+async function fetchReservations(start: string, end: string): Promise<{ ok: true; reservations: Reservation[] } | { ok: false; status: number; error: string }> {
+  const creds = credentials()
+  if (!creds) {
     return { ok: false, status: 500, error: 'ThinkReservations is not set up yet (missing API key or hotel ID).' }
   }
 
   const all: Reservation[] = []
   for (let page = 0; page < 20; page += 1) {
     const params = new URLSearchParams({
-      stay_on_start_date: date,
-      stay_on_end_date: date,
+      stay_on_start_date: start,
+      stay_on_end_date: end,
       page: String(page),
       size: '100',
     })
-    const res = await fetch(`${API_BASE}/v1/hotels/${encodeURIComponent(hotelId)}/reservations?${params}`, {
-      headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+    const res = await fetch(`${API_BASE}/v1/hotels/${encodeURIComponent(creds.hotelId)}/reservations?${params}`, {
+      headers: { Authorization: `Bearer ${creds.apiKey}`, Accept: 'application/json' },
       cache: 'no-store',
     })
     if (res.status === 401 || res.status === 403) {
@@ -122,6 +133,105 @@ export async function getRoomRevenueForDate(date: string): Promise<RoomRevenueRe
     all.push(...(body.content ?? []))
     if (body.last !== false || (body.content ?? []).length === 0) break
   }
+  return { ok: true, reservations: all }
+}
 
-  return { ok: true, date, ...sumRevenueForDate(all, date) }
+export async function getRoomRevenueForDate(date: string): Promise<RoomRevenueResult> {
+  const result = await fetchReservations(date, date)
+  if (!result.ok) return result
+  return { ok: true, date, ...sumRevenueForDate(result.reservations, date) }
+}
+
+// ---------- Upcoming arrivals (dashboard) ----------
+
+export type UpcomingArrival = {
+  id: string
+  confirmationId: string | null
+  arrival: string // YYYY-MM-DD
+  departure: string // YYYY-MM-DD
+  nights: number
+  rooms: number
+  guests: number
+  subTotal: number | null // whole stay, before taxes
+  arrivalTime: string | null
+  channel: string | null
+}
+
+export type UpcomingResult =
+  | { ok: true; start: string; end: string; arrivals: UpcomingArrival[]; roomNights: number; guests: number; revenue: number }
+  | { ok: false; status: number; error: string }
+
+function isCanceledBooking(b: Booking) {
+  return Boolean(b.canceledAt) || b.status === 'canceled' || b.status === 'cancelled'
+}
+
+function nightsBetween(a: string, b: string) {
+  const ms = Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)
+  return Number.isFinite(ms) ? Math.max(0, Math.round(ms / 86400000)) : 0
+}
+
+// Reservations arriving from `start` through `end` (inclusive). Guests already in house
+// (arrived before `start`) are left out. Guest names and room names need extra key scopes
+// (read:customer, read:room) that the Snow Goose key does not have, so they are not shown.
+export function upcomingFromReservations(reservations: Reservation[], start: string, end: string) {
+  const arrivals: UpcomingArrival[] = []
+  const seen = new Set<string>()
+  for (const r of reservations) {
+    if (r.canceledAt) continue
+    const id = r.id ?? r.confirmationId ?? ''
+    if (id && seen.has(id)) continue
+    const bookings = (r.bookings ?? []).filter((b) => !isCanceledBooking(b) && day(b.startDate))
+    if (bookings.length === 0) continue
+    const arrival = bookings.map((b) => day(b.startDate)).sort()[0]
+    if (arrival < start || arrival > end) continue
+    const departure = bookings.map((b) => day(b.endDate)).filter(Boolean).sort().pop() ?? arrival
+    if (id) seen.add(id)
+    arrivals.push({
+      id: id || `${arrival}-${arrivals.length}`,
+      confirmationId: r.confirmationId ?? null,
+      arrival,
+      departure,
+      nights: nightsBetween(arrival, departure),
+      rooms: bookings.length,
+      guests: bookings.reduce((n, b) => n + (Number(b.numberOfGuests) || 0), 0),
+      subTotal: typeof r.subTotal === 'number' && Number.isFinite(r.subTotal) ? r.subTotal : null,
+      arrivalTime: r.arrivalTime?.trim() || null,
+      channel: r.channel?.trim() || null,
+    })
+  }
+  arrivals.sort((a, b) => (a.arrival === b.arrival ? (a.confirmationId ?? '').localeCompare(b.confirmationId ?? '') : a.arrival < b.arrival ? -1 : 1))
+
+  // Room-nights inside the window only, so a long stay does not inflate the week.
+  let roomNights = 0
+  for (const r of reservations) {
+    if (r.canceledAt) continue
+    for (const b of r.bookings ?? []) {
+      if (isCanceledBooking(b)) continue
+      const s = day(b.startDate), e = day(b.endDate)
+      if (!s || !e) continue
+      const from = s > start ? s : start
+      const windowEnd = addDaysYmd(end, 1)
+      const to = e < windowEnd ? e : windowEnd
+      roomNights += nightsBetween(from, to)
+    }
+  }
+
+  return {
+    arrivals,
+    roomNights,
+    guests: arrivals.reduce((n, a) => n + a.guests, 0),
+    revenue: Math.round(arrivals.reduce((n, a) => n + Math.max(0, a.subTotal ?? 0), 0) * 100) / 100,
+  }
+}
+
+export function addDaysYmd(ymd: string, days: number) {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
+}
+
+export async function getUpcomingArrivals(start: string, days = 7): Promise<UpcomingResult> {
+  const end = addDaysYmd(start, days - 1)
+  const result = await fetchReservations(start, end)
+  if (!result.ok) return result
+  return { ok: true, start, end, ...upcomingFromReservations(result.reservations, start, end) }
 }

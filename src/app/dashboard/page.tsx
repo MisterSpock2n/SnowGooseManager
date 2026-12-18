@@ -2,10 +2,10 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getRoomRevenueForDate } from '@/lib/thinkreservations'
+import { getRoomRevenueForDate, getUpcomingArrivals, type UpcomingArrival } from '@/lib/thinkreservations'
 import { OPEN_STATUSES, isOverdue, one, priorityInfo } from '@/lib/maintenance'
 import { stockState, type InventoryItem } from '@/lib/inventory'
-import { currency, isPastDue } from '@/lib/invoices'
+import { isPastDue } from '@/lib/invoices'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,11 +16,6 @@ function todayInNY() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 }
 
-function shortDate(ymd: string) {
-  const [y, m, d] = ymd.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)))
-}
-
 function longDate(ymd: string) {
   const [y, m, d] = ymd.split('-').map(Number)
   return new Intl.DateTimeFormat('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)))
@@ -28,15 +23,6 @@ function longDate(ymd: string) {
 
 function money0(n: number) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
-}
-
-type EntryRow = {
-  entry_type: 'hourly' | 'overnight'
-  hours_worked: number | null
-  room_revenue: number | null
-  calculated_pay: number | null
-  user_id: string
-  users: { full_name: string | null } | { full_name: string | null }[] | null
 }
 
 type MafRow = {
@@ -96,6 +82,79 @@ async function TonightRevenue({ date }: { date: string }) {
   )
 }
 
+function dayHeading(ymd: string, today: string) {
+  if (ymd === today) return 'Today'
+  if (ymd === addDays(today, 1)) return 'Tomorrow'
+  const [y, m, d] = ymd.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)))
+}
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+function ArrivalRow({ a }: { a: UpcomingArrival }) {
+  const bits = [plural(a.nights, 'night'), a.rooms > 1 ? plural(a.rooms, 'room') : null, a.guests ? plural(a.guests, 'guest') : null, a.arrivalTime ? `ETA ${a.arrivalTime}` : null]
+  return (
+    <div className="row">
+      <span>
+        <span className="code">{a.confirmationId ? `#${a.confirmationId}` : 'Reservation'}</span>
+        <span className="meta"> · {bits.filter(Boolean).join(', ')}</span>
+      </span>
+      <span className="v">{a.subTotal === null ? '—' : money0(a.subTotal)}</span>
+    </div>
+  )
+}
+
+async function UpcomingReservations({ today }: { today: string }) {
+  let result: Awaited<ReturnType<typeof getUpcomingArrivals>>
+  try {
+    result = await getUpcomingArrivals(today, 7)
+  } catch {
+    result = { ok: false, status: 502, error: 'Could not reach ThinkReservations.' }
+  }
+  if (!result.ok) return <p className="err" style={{ margin: 0 }}>{result.error}</p>
+
+  const byDay = new Map<string, UpcomingArrival[]>()
+  for (const a of result.arrivals) byDay.set(a.arrival, [...(byDay.get(a.arrival) ?? []), a])
+
+  return (
+    <div>
+      <div className="mini">
+        <div>
+          <div className="label">Arrivals</div>
+          <div className="kpi">{result.arrivals.length}</div>
+        </div>
+        <div>
+          <div className="label">Nights</div>
+          <div className="kpi">{result.roomNights}</div>
+        </div>
+        <div>
+          <div className="label">Booked</div>
+          <div className="kpi">{money0(result.revenue)}</div>
+        </div>
+      </div>
+      <div className="meta" style={{ marginTop: 4 }}>
+        {dayHeading(result.start, today)} – {dayHeading(result.end, today)}. Nights count every booked room night this week, including guests already in house; booked is the full stay of each arrival, before taxes.
+      </div>
+      {result.arrivals.length === 0 ? (
+        <p className="empty">No arrivals in the next 7 days.</p>
+      ) : (
+        <div className="upcoming" style={{ marginTop: 10 }}>
+          {Array.from(byDay.entries()).map(([ymd, list]) => (
+            <div key={ymd} className="upcoming-day">
+              <div className="label upcoming-head">
+                {dayHeading(ymd, today)} · {plural(list.length, 'arrival')}
+              </div>
+              {list.map((a) => <ArrivalRow key={a.id} a={a} />)}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function addDays(ymd: string, days: number) {
   const [y, m, d] = ymd.split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
@@ -107,14 +166,8 @@ export default async function DashboardPage() {
   if (claimsError || !claims?.claims) redirect('/login')
 
   const today = todayInNY()
-  const monthStart = `${today.slice(0, 8)}01`
 
-  const [entriesRes, mafsRes, itemsRes, invoicesRes, schedulesRes] = await Promise.all([
-    supabase
-      .from('time_entries')
-      .select('entry_type, hours_worked, room_revenue, calculated_pay, user_id, users ( full_name )')
-      .gte('entry_date', monthStart)
-      .lte('entry_date', today),
+  const [mafsRes, itemsRes, invoicesRes, schedulesRes] = await Promise.all([
     supabase
       .from('maintenance_actions')
       .select('id, maf_number, description, priority, status, room_out_of_service, discovered_at, due_date, maintenance_locations(name)')
@@ -125,24 +178,6 @@ export default async function DashboardPage() {
     supabase.from('owner_invoices').select('amount, due_date, status').in('status', ['new', 'seen', 'disputed']),
     supabase.from('maintenance_schedules').select('next_due').eq('active', true).not('next_due', 'is', null).lte('next_due', addDays(today, 14)),
   ])
-
-  // Pay period (this month so far)
-  const entries = (entriesRes.data as EntryRow[] | null) ?? []
-  const payTotal = entries.reduce((s, e) => s + Number(e.calculated_pay ?? 0), 0)
-  const byUser = new Map<string, { id: string; name: string; hours: number; overnights: number; pay: number }>()
-  let overnightRevenue = 0
-  for (const e of entries) {
-    const name = one(e.users)?.full_name ?? 'Unknown'
-    const u = byUser.get(e.user_id) ?? { id: e.user_id, name, hours: 0, overnights: 0, pay: 0 }
-    if (e.entry_type === 'hourly') u.hours += Number(e.hours_worked ?? 0)
-    if (e.entry_type === 'overnight') {
-      u.overnights += 1
-      overnightRevenue += Number(e.room_revenue ?? 0)
-    }
-    u.pay += Number(e.calculated_pay ?? 0)
-    byUser.set(e.user_id, u)
-  }
-  const people = Array.from(byUser.values()).sort((a, b) => a.name.localeCompare(b.name))
 
   // Maintenance
   const mafs = (mafsRes.data as MafRow[] | null) ?? []
@@ -172,7 +207,7 @@ export default async function DashboardPage() {
         <div className="stardate">{longDate(today)}</div>
       </div>
 
-      <div className="grid g-2-1">
+      <div className="grid g-1-2">
         <Panel title="Tonight" section="time">
           <div className="tonight">
             <div className="info">
@@ -197,41 +232,12 @@ export default async function DashboardPage() {
           </div>
         </Panel>
 
-        <Panel title="Pay period" section="payroll">
-          <div className="label">{shortDate(monthStart)} – {shortDate(today)} total</div>
-          <div className="kpi" style={{ margin: '4px 0 8px' }}>{currency.format(payTotal)}</div>
-          {entriesRes.error ? (
-            <p className="err">Could not load time entries: {entriesRes.error.message}</p>
-          ) : people.length === 0 ? (
-            <p className="empty">No time logged yet this month.</p>
-          ) : (
-            <div>
-              {people.map((p) => (
-                <div className="row" key={p.id}>
-                  <span>
-                    <Link href={`/payroll/invoice?user=${p.id}&start=${monthStart}&end=${today}`} title={`Invoice preview for ${p.name}`}>
-                      {p.name}
-                    </Link>
-                    <span className="meta">
-                      {' · '}
-                      {[p.hours ? `${p.hours.toFixed(1)} h` : null, p.overnights ? `${p.overnights} overnight${p.overnights === 1 ? '' : 's'}` : null]
-                        .filter(Boolean)
-                        .join(', ')}
-                    </span>
-                  </span>
-                  <span className="v">{currency.format(p.pay)}</span>
-                </div>
-              ))}
-              {overnightRevenue > 0 && (
-                <div className="row">
-                  <span>Overnight room revenue</span>
-                  <span className="v">{money0(overnightRevenue)}</span>
-                </div>
-              )}
-            </div>
-          )}
+        <Panel title="Upcoming reservations · next 7 days" section="payroll">
+          <Suspense fallback={<div className="meta">Checking ThinkReservations…</div>}>
+            <UpcomingReservations today={today} />
+          </Suspense>
           <div className="btns">
-            <Link href={`/payroll?start=${monthStart}&end=${today}`} className="lbtn">Open payroll</Link>
+            <a href="https://manage.thinkreservations.com" target="_blank" rel="noopener noreferrer" className="lbtn">Open ThinkReservations</a>
           </div>
         </Panel>
       </div>

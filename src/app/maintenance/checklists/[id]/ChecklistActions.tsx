@@ -18,7 +18,7 @@ export default function ChecklistActions({ id, canEdit, autoPrint }: { id: strin
     const img = document.querySelector<HTMLImageElement>('.cl-logo')
     const go = () => {
       window.print()
-      router.replace(`/checklists/${id}`, { scroll: false })
+      router.replace(`/maintenance/checklists/${id}`, { scroll: false })
     }
     if (!img || img.complete) {
       const t = setTimeout(go, 150)
@@ -37,7 +37,7 @@ export default function ChecklistActions({ id, canEdit, autoPrint }: { id: strin
       setBusy(false)
       return setMessage(`Could not delete: ${error.message}`)
     }
-    router.push('/checklists?deleted=1')
+    router.push('/maintenance/checklists?deleted=1')
     router.refresh()
   }
 
@@ -49,8 +49,8 @@ export default function ChecklistActions({ id, canEdit, autoPrint }: { id: strin
         </button>
         {canEdit ? (
           <>
-            <Link href={`/checklists/${id}/edit`} style={btn}>Edit</Link>
-            <Link href={`/checklists/new?copy=${id}`} style={btn}>Duplicate</Link>
+            <Link href={`/maintenance/checklists/${id}/edit`} style={btn}>Edit</Link>
+            <Link href={`/maintenance/checklists/new?copy=${id}`} style={btn}>Duplicate</Link>
             <button type="button" disabled={busy} onClick={remove} style={{ ...btn, color: 'var(--bad)' }}>Delete</button>
           </>
         ) : null}
