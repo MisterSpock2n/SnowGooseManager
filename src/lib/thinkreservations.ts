@@ -1,5 +1,7 @@
 // ThinkReservations External API (https://developers.thinkreservations.com).
 // Server-only: uses a Restricted API Key bound to the Snow Goose Inn hotel.
+// Snow_Goose_Manager_Full_Key (all read scopes, added 2026-12-18) is preferred; the older
+// THINKRESERVATIONS_API_KEY (read:hotel + read:reservation) is the fallback.
 
 const API_BASE = 'https://api.thinkreservations.com'
 
@@ -24,8 +26,18 @@ type Booking = {
   lineItems?: LineItem[] | null
 }
 
+type Customer = {
+  fullName?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  repeatCustomer?: boolean | null
+}
+
+type Room = { id?: string; name?: string | null }
+
 type Reservation = {
   id?: string
+  customer?: Customer | null
   confirmationId?: string | null
   status?: string | null
   arrivalTime?: string | null
@@ -99,7 +111,7 @@ export function sumRevenueForDate(reservations: Reservation[], date: string) {
 }
 
 function credentials() {
-  const apiKey = process.env.THINKRESERVATIONS_API_KEY
+  const apiKey = process.env.Snow_Goose_Manager_Full_Key || process.env.THINKRESERVATIONS_API_KEY
   const hotelId = process.env.THINKRESERVATIONS_HOTEL_ID
   return apiKey && hotelId ? { apiKey, hotelId } : null
 }
@@ -155,6 +167,9 @@ export type UpcomingArrival = {
   subTotal: number | null // whole stay, before taxes
   arrivalTime: string | null
   channel: string | null
+  guestName: string | null // needs read:customer
+  repeatGuest: boolean
+  roomNames: string[] // needs read:room
 }
 
 export type UpcomingResult =
@@ -173,7 +188,13 @@ function nightsBetween(a: string, b: string) {
 // Reservations arriving from `start` through `end` (inclusive). Guests already in house
 // (arrived before `start`) are left out. Guest names and room names need extra key scopes
 // (read:customer, read:room) that the Snow Goose key does not have, so they are not shown.
-export function upcomingFromReservations(reservations: Reservation[], start: string, end: string) {
+function guestName(c: Customer | null | undefined) {
+  if (!c) return null
+  const full = c.fullName?.trim() || [c.firstName, c.lastName].map((x) => x?.trim()).filter(Boolean).join(' ')
+  return full || null
+}
+
+export function upcomingFromReservations(reservations: Reservation[], start: string, end: string, roomNames: Map<string, string> = new Map()) {
   const arrivals: UpcomingArrival[] = []
   const seen = new Set<string>()
   for (const r of reservations) {
@@ -197,6 +218,9 @@ export function upcomingFromReservations(reservations: Reservation[], start: str
       subTotal: typeof r.subTotal === 'number' && Number.isFinite(r.subTotal) ? r.subTotal : null,
       arrivalTime: r.arrivalTime?.trim() || null,
       channel: r.channel?.trim() || null,
+      guestName: guestName(r.customer),
+      repeatGuest: Boolean(r.customer?.repeatCustomer),
+      roomNames: bookings.map((b) => (b.roomId ? roomNames.get(b.roomId) : undefined)).filter((n): n is string => Boolean(n)),
     })
   }
   arrivals.sort((a, b) => (a.arrival === b.arrival ? (a.confirmationId ?? '').localeCompare(b.confirmationId ?? '') : a.arrival < b.arrival ? -1 : 1))
@@ -229,9 +253,28 @@ export function addDaysYmd(ymd: string, days: number) {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
 }
 
+// Room names (read:room). Best effort: without the scope, arrivals just show no room names.
+async function fetchRoomNames(): Promise<Map<string, string>> {
+  const names = new Map<string, string>()
+  const creds = credentials()
+  if (!creds) return names
+  try {
+    const res = await fetch(`${API_BASE}/v1/hotels/${encodeURIComponent(creds.hotelId)}/rooms`, {
+      headers: { Authorization: `Bearer ${creds.apiKey}`, Accept: 'application/json' },
+      next: { revalidate: 3600 },
+    })
+    if (!res.ok) return names
+    const rooms = (await res.json()) as Room[]
+    for (const r of Array.isArray(rooms) ? rooms : []) if (r.id && r.name) names.set(r.id, r.name)
+  } catch {
+    // ignore; names are optional
+  }
+  return names
+}
+
 export async function getUpcomingArrivals(start: string, days = 7): Promise<UpcomingResult> {
   const end = addDaysYmd(start, days - 1)
-  const result = await fetchReservations(start, end)
+  const [result, roomNames] = await Promise.all([fetchReservations(start, end), fetchRoomNames()])
   if (!result.ok) return result
-  return { ok: true, start, end, ...upcomingFromReservations(result.reservations, start, end) }
+  return { ok: true, start, end, ...upcomingFromReservations(result.reservations, start, end, roomNames) }
 }
